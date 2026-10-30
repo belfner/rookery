@@ -47,7 +47,7 @@ case "$arch" in
         ;;
 esac
 pass "uname -m reports $arch"
-rookery --version
+check "rookery --version" rookery --version
 
 section "Detection"
 output=$(rookery info 2>&1)

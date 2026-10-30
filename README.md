@@ -21,7 +21,7 @@ uvx rookery [OPTIONS] COMMAND [ARGS]
 
 Two things worth knowing before your first install:
 
-- **uv caches the runner.** Later `uvx rookery` commands reuse the cached copy and start fast. Run `uvx rookery@latest info` when you want to check for a newer rookery.
+- **uv caches the runner.** Later `uvx rookery` commands reuse the cached copy and start fast. Run `uvx rookery@latest --version` when you want to check for a newer rookery.
 - **Programs land in your home directory.** Archive and script programs install under `~/.local/share/rookery-programs` and their commands link into `~/.local/bin`; system-package programs such as netron go through apt. See [Install location and sudo](#install-location-and-sudo).
 
 ## How it works
@@ -133,6 +133,7 @@ Rookery installs the build matching the host architecture, x86_64 or aarch64, as
 Inspect what is installed:
 
 ```bash
+uvx rookery --version           # The rookery version alone, for scripts
 uvx rookery list                # Installed programs, versions, pin and link status
 uvx rookery list --all          # Adds every other program in the catalog as Available, plus Default and Arch columns
 uvx rookery info                # Health checks (architecture, install root, PATH, shadowed commands, links into other install roots), configuration, and pinned programs; exit 1 on any warning
@@ -255,7 +256,7 @@ If the password is rejected or the prompt times out, the command is safe to reru
 `uvx rookery` reuses a cached copy. To check and refresh:
 
 ```bash
-uvx rookery@latest info        # shows the version that ran
+uvx rookery@latest --version   # prints the version that ran
 uv tool upgrade rookery        # if you installed it persistently
 uv cache clean rookery         # last resort
 ```

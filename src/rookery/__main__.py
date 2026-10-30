@@ -86,6 +86,31 @@ app = typer.Typer(
 )
 console = Console()
 
+
+def _print_version(value: bool) -> None:
+    """
+    Print the bare rookery version and exit, for scripts reading it.
+
+    Parameters
+    ----------
+    value : bool
+        Whether --version was given.
+    """
+    if value:
+        print(__version__)
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_print_version, is_eager=True, help="Print the version and exit"),
+    ] = False,
+) -> None:
+    """Rookery - package manager for third-party development tools."""
+
+
 # Type aliases for common flags
 AllFlag = Annotated[
     bool,
