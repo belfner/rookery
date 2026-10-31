@@ -136,7 +136,9 @@ Inspect what is installed:
 uvx rookery --version           # The rookery version alone, for scripts
 uvx rookery list                # Installed programs, versions, pin and link status
 uvx rookery list --all          # Adds every other program in the catalog as Available, plus Default and Arch columns
+uvx rookery list --all --json   # The same rows as JSON, every column for each program
 uvx rookery info                # Health checks (architecture, install root, PATH, shadowed commands, links into other install roots), configuration, and pinned programs; exit 1 on any warning
+uvx rookery info --json         # The same report as JSON, with the same exit status
 uvx rookery versions nvim       # Available versions (--all, --include-prerelease, --json)
 ```
 

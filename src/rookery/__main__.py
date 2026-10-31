@@ -87,6 +87,18 @@ app = typer.Typer(
 console = Console()
 
 
+def _print_json(payload: object) -> None:
+    """
+    Print a payload as indented JSON on stdout.
+
+    Parameters
+    ----------
+    payload : object
+        JSON-serializable value.
+    """
+    print(json.dumps(payload, indent=2))
+
+
 def _print_version(value: bool) -> None:
     """
     Print the bare rookery version and exit, for scripts reading it.
@@ -370,12 +382,52 @@ def _install_single(
         check_and_warn_path(console)
 
 
+def _program_record(prog: Program) -> dict[str, object]:
+    """
+    Describe one program for `list --json`.
+
+    Parameters
+    ----------
+    prog : Program
+        The program to describe.
+
+    Returns
+    -------
+    dict[str, object]
+        The program's name, installed version, install status ("installed",
+        "available" or "unavailable") with the reason it cannot install here, pinned
+        version, link status, default-set membership and supported architectures
+        (None for any architecture).
+    """
+    is_installed = prog.version_file.exists()
+    reason = None
+    if is_installed:
+        status = "installed"
+    else:
+        availability = prog.host_availability()
+        status = "available" if availability.ok else "unavailable"
+        reason = None if availability.ok else availability.reason
+    pin = get_pin(prog)
+    archs = prog.architectures
+    return {
+        "program": prog.name,
+        "version": prog.read_version_file() if is_installed else None,
+        "status": status,
+        "unavailable_reason": reason,
+        "pin": pin.version if pin is not None else None,
+        "links": prog.get_link_status().name.lower(),
+        "default": prog.default_install,
+        "architectures": None if archs is None else [arch.value for arch in Arch if arch in archs],
+    }
+
+
 @app.command(name="list")
 def list_command(
     all_flag: Annotated[
         bool,
         typer.Option("--all", "-a", help="Include registered programs that are available to install"),
     ] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Emit machine-readable JSON")] = False,
 ) -> None:
     """
     List installed programs with current versions and link status.
@@ -384,11 +436,18 @@ def list_command(
     and link status. Shows programs that are currently installed; use --all to
     also list every other registered program as available to install, with a
     Default column marking the members of the `install --default` set and an Arch
-    column naming the architectures each program has builds for.
+    column naming the architectures each program has builds for. With --json, prints
+    the same rows as a JSON object with every column for each program.
     """
     programs = sorted(list_programs(), key=lambda p: p.name)
     installed = [p for p in programs if p.version_file.exists()]
     available = [p for p in programs if not p.version_file.exists()]
+
+    if json_output:
+        _print_json(
+            {"programs": [_program_record(prog) for prog in (installed + available if all_flag else installed)]}
+        )
+        return
 
     if len(installed) == 0 and not all_flag:
         console.print("[yellow]No programs installed[/]")
@@ -1142,18 +1201,102 @@ def unlink_command(
             console.print(f"  • {not_linked_count} program(s) not linked")
 
 
+def _install_root_usage(du_flags: str) -> str | None:
+    """
+    Measure the install root's size on disk with du.
+
+    Parameters
+    ----------
+    du_flags : str
+        du flags selecting the unit, such as "-sh" or "-sk".
+
+    Returns
+    -------
+    str | None
+        The size field du prints, or None when du is missing or fails.
+    """
+    if shutil.which("du") is None:
+        return None
+    usage = subprocess.run(["du", du_flags, str(config.install_dir)], capture_output=True, text=True)
+    return usage.stdout.split()[0] if usage.returncode == 0 else None
+
+
 @app.command(name="info")
-def info_command() -> None:
+def info_command(
+    json_output: Annotated[bool, typer.Option("--json", help="Emit machine-readable JSON")] = False,
+) -> None:
     """
     Show rookery's health checks, configuration, installed programs, and pins.
 
     The checks cover the architecture, the install root, whether the bin directory is on
     PATH, linked commands an earlier PATH entry shadows, and commands that point into
-    another rookery install root. Exits with status 1 when any check warns.
+    another rookery install root. Exits with status 1 when any check warns, with --json
+    as well, which prints the same content as a JSON object.
     """
+    results = [check() for check in HEALTH_CHECKS]
+    token_var = next((var for var in ("GITHUB_TOKEN", "GH_TOKEN") if os.environ.get(var) is not None), None)
+    paths_info = [
+        ("Install Directory", config.install_dir, "ROOKERY_INSTALL_DIR"),
+        ("Bin Directory", config.bin_dir, "ROOKERY_BIN_DIR"),
+        ("Desktop Directory", config.desktop_dir, "ROOKERY_DESKTOP_DIR"),
+        ("Man Pages Directory", config.man_dir, "ROOKERY_MAN_DIR"),
+        ("Temp Directory", config.temp_dir, "ROOKERY_TEMP_DIR"),
+    ]
+    scan_error: str | None = None
+    installed: list[Program] = []
+    pinned: list[tuple[Program, PinState]] = []
+    try:
+        installed = [prog for prog in list_programs() if prog.version_file.exists()]
+        pinned = sorted(
+            ((prog, pin) for prog in installed if (pin := get_pin(prog)) is not None),
+            key=lambda item: item[0].name.casefold(),
+        )
+    except OSError as e:
+        # The install root check already reports why the root cannot be read
+        scan_error = e.strerror
+    failed = scan_error is not None or not all(result.ok for result in results)
+
+    if json_output:
+        size_kib = _install_root_usage("-sk") if scan_error is None and len(installed) > 0 else None
+        _print_json(
+            {
+                "version": __version__,
+                "python": sys.version.split()[0],
+                "checks": [
+                    {
+                        "label": result.label,
+                        "ok": result.ok,
+                        "summary": result.summary,
+                        "details": [detail for detail in result.details if isinstance(detail, str)],
+                        **result.data,
+                    }
+                    for result in results
+                ],
+                "config": {
+                    "github_token": token_var,
+                    "max_parallel": config.max_parallel,
+                    "paths": {
+                        env_var.removeprefix("ROOKERY_").lower(): {
+                            "path": str(path),
+                            "source": env_var if config.get_path_source(path)[0] == PathSource.ENV else "default",
+                        }
+                        for _, path, env_var in paths_info
+                    },
+                },
+                "installed": {
+                    "error": scan_error,
+                    "programs": len(installed),
+                    "disk_bytes": int(size_kib) * 1024 if size_kib is not None else None,
+                    "pins": [{"program": prog.name, "version": pin.version} for prog, pin in pinned],
+                },
+            }
+        )
+        if failed:
+            raise typer.Exit(1)
+        return
+
     console.print(f"\n[bold cyan]Rookery {__version__}[/] [dim](Python {sys.version.split()[0]})[/]\n")
 
-    results = [check() for check in HEALTH_CHECKS]
     for result in results:
         mark = "[green]✓[/]" if result.ok else "[yellow]⚠[/]"
         console.print(f"{mark} [bold]{result.label}[/]: {result.summary}")
@@ -1165,40 +1308,26 @@ def info_command() -> None:
     console.print()
 
     console.print("[bold]Configuration:[/bold]")
-    if os.environ.get("GITHUB_TOKEN") is not None:
-        token_status = "[green]Configured (GITHUB_TOKEN)[/green]"
-    elif os.environ.get("GH_TOKEN") is not None:
-        token_status = "[green]Configured (GH_TOKEN)[/green]"
+    if token_var is not None:
+        token_status = f"[green]Configured ({token_var})[/green]"
     else:
         token_status = "[yellow]Not set (60 requests/hour)[/yellow]"
     console.print(f"  GitHub Token: {token_status}")
     console.print(f"  Max Parallel: {config.max_parallel}")
-    paths_info = [
-        ("Desktop Directory", config.desktop_dir, "ROOKERY_DESKTOP_DIR"),
-        ("Man Pages Directory", config.man_dir, "ROOKERY_MAN_DIR"),
-        ("Temp Directory", config.temp_dir, "ROOKERY_TEMP_DIR"),
-    ]
-    for label, path, env_var in paths_info:
+    # The install and bin directories appear in the checks above
+    for label, path, env_var in paths_info[2:]:
         source_type, _ = config.get_path_source(path)
         source_display = f"[yellow]{env_var}[/yellow]" if source_type == PathSource.ENV else "[dim]default[/dim]"
         console.print(f"  {label}: {path} ({source_display})")
     console.print()
 
-    try:
-        installed = [prog for prog in list_programs() if prog.version_file.exists()]
-        pinned = sorted(
-            ((prog, pin) for prog in installed if (pin := get_pin(prog)) is not None),
-            key=lambda item: item[0].name.casefold(),
-        )
-    except OSError as e:
-        # The install root check above already reports why the root cannot be read
-        console.print(f"[bold]Installed:[/bold] [dim]unavailable ({e.strerror})[/]\n")
-        raise typer.Exit(1) from None
+    if scan_error is not None:
+        console.print(f"[bold]Installed:[/bold] [dim]unavailable ({scan_error})[/]\n")
+        raise typer.Exit(1)
     summary = [f"{len(installed)} programs"]
-    if len(installed) > 0 and shutil.which("du") is not None:
-        usage = subprocess.run(["du", "-sh", str(config.install_dir)], capture_output=True, text=True)
-        if usage.returncode == 0:
-            summary.append(f"{usage.stdout.split()[0]} on disk")
+    size = _install_root_usage("-sh") if len(installed) > 0 else None
+    if size is not None:
+        summary.append(f"{size} on disk")
     summary.append(f"{len(pinned)} pinned")
     console.print(f"[bold]Installed:[/bold] {', '.join(summary)}")
 
@@ -1212,7 +1341,7 @@ def info_command() -> None:
         console.print(table)
     console.print()
 
-    if not all(result.ok for result in results):
+    if failed:
         raise typer.Exit(1)
 
 
@@ -1242,7 +1371,7 @@ def versions_command(
     if isinstance(prog.version_source, StaticVersionSource):
         label = prog.version_source.version_label
         if json_output:
-            print(json.dumps({"program": program, "supports_exact": False, "versions": [label]}))
+            _print_json({"program": program, "supports_exact": False, "versions": [label]})
         else:
             console.print(f"{program} has one bundled rookery version: {label}")
         return
@@ -1255,7 +1384,7 @@ def versions_command(
             raise typer.Exit(1) from None
         latest = available[0].version if len(available) > 0 else "unknown"
         if json_output:
-            print(json.dumps({"program": program, "supports_exact": False, "latest": latest, "versions": []}))
+            _print_json({"program": program, "supports_exact": False, "latest": latest, "versions": []})
         else:
             console.print(f"{program} exact version selection is not supported yet.")
             console.print(f"Latest available version: {latest}")
@@ -1280,7 +1409,7 @@ def versions_command(
             for row in rows
         ]
         oldest = prog.oldest_supported_version()
-        print(json.dumps({"program": program, "supports_exact": True, "oldest_supported": oldest, "versions": payload}))
+        _print_json({"program": program, "supports_exact": True, "oldest_supported": oldest, "versions": payload})
         return
 
     table = Table(title=f"Available versions for {program}")
@@ -1403,7 +1532,7 @@ def pins_command(
 
     if len(pinned) == 0:
         if json_output:
-            print(json.dumps({"pins": []}))
+            _print_json({"pins": []})
         else:
             console.print("[yellow]No pinned programs[/]")
         return
@@ -1428,7 +1557,7 @@ def pins_command(
             }
             for (prog, pin), latest in pinned_rows
         ]
-        print(json.dumps({"pins": payload}))
+        _print_json({"pins": payload})
         return
 
     table = Table(title="Pinned programs")

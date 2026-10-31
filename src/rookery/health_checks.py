@@ -14,6 +14,7 @@ from dataclasses import (
     field,
 )
 from pathlib import Path
+from typing import Any
 
 from rich.console import RenderableType
 
@@ -54,12 +55,15 @@ class CheckResult:
     details : list[RenderableType]
         Shown beneath the summary, such as how to fix a failure. Strings render as
         dimmed lines; other renderables, such as tables, render as given.
+    data : dict[str, Any]
+        JSON-serializable form of what the non-string details show, for `info --json`.
     """
 
     label: str
     ok: bool
     summary: str
     details: list[RenderableType] = field(default_factory=list)
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 def check_architecture() -> CheckResult:
@@ -187,13 +191,14 @@ def check_foreign_roots() -> CheckResult:
     """
     roots = find_foreign_roots(config.bin_dir, config.install_dir)
     if len(roots) == 0:
-        return CheckResult("Other install roots", True, "none linked")
+        return CheckResult("Other install roots", True, "none linked", data={"roots": {}})
     count = sum(len(commands) for programs in roots.values() for commands in programs.values())
     return CheckResult(
         "Other install roots",
         False,
         f"{count} command(s) link into another root",
         [foreign_roots_table(roots), "Set ROOKERY_INSTALL_DIR to one of these roots to manage its programs."],
+        {"roots": {str(root): programs for root, programs in roots.items()}},
     )
 
 
