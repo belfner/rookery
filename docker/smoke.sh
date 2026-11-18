@@ -124,9 +124,11 @@ for entry in "${runs[@]}"; do
     expect_native "$program" "$(command -v "${command[0]}")"
     check "run ${command[*]}" "${command[@]}"
 done
-# The AppImage needs FUSE and a display to run, so its build is checked by file type alone
+# AppImages need FUSE and a display to run, so their builds are checked by file type alone
 check "install drawio" rookery install drawio
 expect_native "drawio AppImage" "$(find ~/.local/share/rookery-programs/drawio -name '*.AppImage' | head -n 1)"
+check "install audacity" rookery install audacity
+expect_native "audacity AppImage" ~/.local/share/rookery-programs/audacity/audacity
 
 section "Any-architecture programs"
 for program in clip cuda-run fasttarutils imcat kpod meetrec mtmux tarssh; do

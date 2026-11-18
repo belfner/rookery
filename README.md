@@ -99,6 +99,7 @@ Rookery installs the build matching the host architecture, x86_64 or aarch64, as
 
 | Program | Type | Arch | Description |
 |---------|------|------|-------------|
+| audacity | GitHub AppImage | x86_64, aarch64 | Audio editor and recorder |
 | bat | GitHub binary | x86_64, aarch64 | `cat` clone with syntax highlighting |
 | blender | Standalone | x86_64 | 3D creation suite |
 | clip | Python script | any | Copy text, files, paths, and command output to the clipboard, with an OSC 52 fallback over SSH |
