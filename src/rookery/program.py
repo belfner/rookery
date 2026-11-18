@@ -25,6 +25,11 @@ from rookery.file_io import (
 )
 from rookery.install_resolution import get_active_resolution
 from rookery.installer import Installer
+from rookery.manifest import (
+    build_manifest,
+    manifest_path,
+    write_manifest,
+)
 from rookery.operations import (
     InstallContext,
     InstallOperation,
@@ -148,6 +153,9 @@ class Program(ABC):
     architectures : frozenset[Arch] | None
         CPU architectures the program has builds for. None for programs that run on
         any architecture, such as scripts and source builds.
+    records_manifest : bool
+        Whether an install records its files in `.rookery-manifest.json` for `doctor`.
+        False for programs whose payload lives outside the install directory.
     """
 
     # Declarative attributes - override in subclasses
@@ -158,6 +166,7 @@ class Program(ABC):
     desktop_entry_config: dict[str, str] | None = None
     default_install: bool = True
     architectures: frozenset[Arch] | None = None
+    records_manifest: bool = True
 
     # Version source for listing/resolving versions. None means legacy (latest-only) behavior.
     version_source: VersionSource | None = None
@@ -438,8 +447,10 @@ class Program(ABC):
             self.get_desktop_entry()
 
             # Phase 4: Record structured state (resolved identity), preserving any pin, then
-            # the version file, whose presence marks the install complete
+            # the file manifest, then the version file, whose presence marks the install
+            # complete
             self._record_installed_state(version)
+            self._record_manifest(version)
             self.write_version_file(version)
         except BaseException:
             self._roll_back(staging, previous)
@@ -773,6 +784,27 @@ class Program(ABC):
                 )
 
         self.mutate_state(record)
+
+    def _record_manifest(self, version: str) -> None:
+        """
+        Record the installed files, with content hashes, for `doctor` to verify against.
+
+        A file that keeps changing or cannot be read leaves the install without a
+        manifest rather than failing it; `doctor` reports the missing baseline.
+
+        Parameters
+        ----------
+        version : str
+            Version just installed.
+        """
+        if not self.records_manifest:
+            return
+        installed = self.read_state().installed
+        upstream_id = installed.upstream_id if installed is not None else version
+        try:
+            write_manifest(self.install_dir, build_manifest(self.install_dir, version, upstream_id))
+        except (OSError, RuntimeError):
+            discard_path(manifest_path(self.install_dir))
 
     def read_version_file(self) -> str:
         """Read version from .version file."""

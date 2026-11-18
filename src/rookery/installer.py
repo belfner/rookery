@@ -216,10 +216,50 @@ class Installer:
 
         return packages
 
+    @staticmethod
+    def _require_installed_version(deb_path: Path, package_name: str) -> None:
+        """
+        Confirm a .deb carries the package and version dpkg has installed.
+
+        Parameters
+        ----------
+        deb_path : Path
+            Path to .deb file.
+        package_name : str
+            Package dpkg should have installed.
+
+        Raises
+        ------
+        RuntimeError
+            The .deb names another package or version, or dpkg cannot report one.
+        """
+        try:
+            fields = subprocess.run(
+                ["dpkg-deb", "-f", str(deb_path), "Package", "Version"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+            installed = subprocess.run(
+                ["dpkg-query", "-W", "-f", "${Version}", package_name],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise RuntimeError(f"Could not compare the {package_name} package with dpkg: {error}") from error
+        values = dict(line.split(": ", 1) for line in fields.splitlines() if ": " in line)
+        if values.get("Package") != package_name or values.get("Version") != installed:
+            raise RuntimeError(
+                f"The downloaded package is {values.get('Package')} {values.get('Version')}, while dpkg has "
+                f"{package_name} {installed}; reinstalling it would change the installed version"
+            )
+
     def install_deb_systemwide(
         self,
         deb_path: Path,
         package_name: str,
+        reinstall: bool = False,
     ) -> None:
         """
         Install .deb package system-wide using apt.
@@ -233,6 +273,10 @@ class Installer:
             Path to .deb file.
         package_name : str
             Name of package being installed (for error messages).
+        reinstall : bool
+            Reinstall the package in place. The .deb must carry the package name and
+            the exact version dpkg has installed, so the repair never changes the
+            version. By default False.
 
         Raises
         ------
@@ -247,9 +291,14 @@ class Installer:
         if shutil.which("sudo") is None:
             raise RuntimeError("sudo command not found - required for system installation")
 
+        command = ["sudo", "apt", "install", "-y", str(deb_path)]
+        if reinstall:
+            self._require_installed_version(deb_path, package_name)
+            command.insert(3, "--reinstall")
+
         try:
             subprocess.run(
-                ["sudo", "apt", "install", "-y", str(deb_path)],
+                command,
                 check=True,
                 capture_output=True,
             )

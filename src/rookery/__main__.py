@@ -37,8 +37,10 @@ from rookery.config import (
     PathSource,
     config,
 )
+from rookery.doctor_report import run_doctor
 from rookery.health_checks import HEALTH_CHECKS
 from rookery.link_status import (
+    LinkStatus,
     compute_link_removal_status,
     compute_link_status,
     compute_link_status_for_list,
@@ -501,6 +503,8 @@ def list_command(
     console.print(table)
     for line in unavailable:
         console.print(f"[dim]Unavailable: {line}[/]")
+    if any(prog.get_link_status() in (LinkStatus.PARTIAL, LinkStatus.ERROR) for prog in installed):
+        console.print(f"[dim]Run `{RUN} doctor` to see and repair link problems.[/]")
 
 
 @app.command(name="install")
@@ -1343,6 +1347,26 @@ def info_command(
 
     if failed:
         raise typer.Exit(1)
+
+
+@app.command(name="doctor")
+def doctor_command(
+    programs: Annotated[list[str] | None, typer.Argument(help="Programs to check (default: all)")] = None,
+    fix: Annotated[bool, typer.Option("--fix", help="Apply every automatic fix without prompting")] = False,
+    deep: Annotated[bool, typer.Option("--deep", help="Hash every installed file")] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Emit machine-readable JSON; never prompts")] = False,
+    allow_foreign_root: AllowForeignRootFlag = False,
+) -> None:
+    """
+    Find and repair problems with installed programs.
+
+    Checks links, desktop entries, state files, interrupted installs, and every
+    installed file against the manifest recorded at install. In a terminal, lists the
+    problems and offers the fixes; --fix applies the automatic ones without asking, and
+    --json prints one JSON document for scripts. Exits with status 1 when a problem
+    remains.
+    """
+    raise typer.Exit(run_doctor(programs or [], fix, deep, json_output, allow_foreign_root))
 
 
 @app.command(name="versions")

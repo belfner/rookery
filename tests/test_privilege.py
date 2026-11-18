@@ -156,7 +156,7 @@ class TestPreflight:
         monkeypatch.setattr("rookery.privilege.config.bin_dir", tmp_path / "bin")
         monkeypatch.setattr("rookery.privilege.config.desktop_dir", tmp_path / "desktop")
         monkeypatch.setattr("rookery.privilege.config.man_dir", tmp_path / "man")
-        monkeypatch.setattr("rookery.privilege.SudoManager.validate_and_cache", lambda self: False)
+        monkeypatch.setattr("rookery.privilege.SudoManager.validate_and_cache", lambda self, interactive=True: False)
 
         with pytest.raises(typer.Exit):
             preflight(Console(), [_program("netron", SudoRequirement.REQUIRED)], create_links=False)
@@ -375,7 +375,7 @@ class TestTrustedChain:
         validated: list[str] = []
         monkeypatch.setattr(
             "rookery.privilege.SudoManager.validate_and_cache",
-            lambda self: validated.append("called") or True,
+            lambda self, interactive=True: validated.append("called") or True,
         )
 
         with pytest.raises(typer.Exit):

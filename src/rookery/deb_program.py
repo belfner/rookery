@@ -36,6 +36,8 @@ class DebProgram(GitHubProgram):
     """
 
     sudo_requirement: SudoRequirement = SudoRequirement.REQUIRED  # Override GitHubProgram
+    # The payload is a system package dpkg tracks; doctor verifies it with dpkg
+    records_manifest = False
     deb_package_name: str = ""
 
     def __init__(self) -> None:

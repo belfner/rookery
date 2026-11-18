@@ -310,7 +310,9 @@ def _report_protected_paths(console: Console, paths: list[Path]) -> None:
     )
 
 
-def require_writable_integration(console: Console, programs: list[Program], allow_foreign_root: bool = False) -> None:
+def require_writable_integration(
+    console: Console, programs: list[Program], allow_foreign_root: bool = False, interactive: bool = True
+) -> None:
     """
     Exit when linking or unlinking these programs would write a directory the user cannot.
 
@@ -327,6 +329,9 @@ def require_writable_integration(console: Console, programs: list[Program], allo
         Programs whose links the command will create or remove.
     allow_foreign_root : bool
         Skip the confirmation for links into another install root, by default False.
+    interactive : bool
+        False never prompts: the foreign-root confirmation then requires
+        ``allow_foreign_root``. By default True.
 
     Raises
     ------
@@ -349,11 +354,15 @@ def require_writable_integration(console: Console, programs: list[Program], allo
         raise typer.Exit(1)
 
     if any(p.sudo_requirement is not SudoRequirement.REQUIRED for p in programs):
-        confirm_foreign_roots(console, allow_foreign_root)
+        confirm_foreign_roots(console, allow_foreign_root, interactive=interactive)
 
 
 def preflight(
-    console: Console, programs: list[Program], create_links: bool, allow_foreign_root: bool = False
+    console: Console,
+    programs: list[Program],
+    create_links: bool,
+    allow_foreign_root: bool = False,
+    interactive: bool = True,
 ) -> SudoManager | None:
     """
     Explain and satisfy every elevation reason for a command, validating sudo once.
@@ -372,6 +381,9 @@ def preflight(
         Whether system integration links will be created.
     allow_foreign_root : bool
         Skip the confirmation for links into another install root, by default False.
+    interactive : bool
+        False never prompts: the foreign-root confirmation then requires
+        ``allow_foreign_root``, and sudo accepts only cached credentials. By default True.
 
     Returns
     -------
@@ -419,7 +431,7 @@ def preflight(
             raise typer.Exit(1)
 
     if create_links and any(p.sudo_requirement is not SudoRequirement.REQUIRED for p in programs):
-        confirm_foreign_roots(console, allow_foreign_root)
+        confirm_foreign_roots(console, allow_foreign_root, interactive=interactive)
 
     if not plan.needs_sudo:
         return None
@@ -427,7 +439,7 @@ def preflight(
     _explain(console, plan)
 
     sudo_mgr = SudoManager()
-    if not sudo_mgr.validate_and_cache():
+    if not sudo_mgr.validate_and_cache(interactive=interactive):
         console.print(
             "\n[red]Error: Rookery could not validate sudo credentials.[/]\n[dim]This command is safe to rerun.[/]\n"
         )

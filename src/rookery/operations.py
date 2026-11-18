@@ -61,6 +61,28 @@ def noninteractive_installs() -> Iterator[None]:
         _noninteractive.reset(token)
 
 
+# True while `doctor` repairs a damaged system package, whose version apt already has
+# installed, so the package manager reinstalls it in place.
+_reinstall_packages: contextvars.ContextVar[bool] = contextvars.ContextVar("rookery_reinstall", default=False)
+
+
+@contextmanager
+def reinstall_system_packages() -> Iterator[None]:
+    """
+    Have the system package installs started inside this block reinstall in place.
+
+    Yields
+    ------
+    None
+        Control returns to the caller with in-place reinstalls enabled.
+    """
+    token = _reinstall_packages.set(True)
+    try:
+        yield
+    finally:
+        _reinstall_packages.reset(token)
+
+
 @dataclass
 class InstallContext:
     """
@@ -460,6 +482,7 @@ class InstallDebSystemWide(InstallOperation):
         context.installer.install_deb_systemwide(
             deb_path=archive_path,
             package_name=self.package_name,
+            reinstall=_reinstall_packages.get(),
         )
 
 

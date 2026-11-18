@@ -137,7 +137,7 @@ def report_foreign_roots(console: Console, roots: ForeignRoots) -> None:
     )
 
 
-def confirm_foreign_roots(console: Console, allow_foreign_root: bool) -> None:
+def confirm_foreign_roots(console: Console, allow_foreign_root: bool, interactive: bool = True) -> None:
     """
     Require explicit consent before changing links while another install root has links.
 
@@ -150,6 +150,9 @@ def confirm_foreign_roots(console: Console, allow_foreign_root: bool) -> None:
         Rich console for output.
     allow_foreign_root : bool
         Proceed after the warning without prompting.
+    interactive : bool
+        False treats the session as having no terminal, for callers promising never to
+        prompt. By default True.
 
     Raises
     ------
@@ -163,7 +166,7 @@ def confirm_foreign_roots(console: Console, allow_foreign_root: bool) -> None:
     report_foreign_roots(console, roots)
     if allow_foreign_root:
         return
-    if not sys.stdin.isatty():
+    if not interactive or not sys.stdin.isatty():
         console.print("[red]Error: confirmation needed. Rerun with --allow-foreign-root to continue.[/]")
         raise typer.Exit(1)
     if not typer.confirm("Continue?", default=False):

@@ -13,12 +13,18 @@ class SudoManager:
         """Initialize sudo manager."""
         self._sudo_active = False
 
-    def validate_and_cache(self) -> bool:
+    def validate_and_cache(self, interactive: bool = True) -> bool:
         """
         Validate sudo credentials and cache them.
 
         Prompts user for password if needed. Registers cleanup handler
         to invalidate credentials on program exit.
+
+        Parameters
+        ----------
+        interactive : bool
+            False validates only already-cached credentials (``sudo -n``) and fails
+            instead of prompting. By default True.
 
         Returns
         -------
@@ -28,7 +34,7 @@ class SudoManager:
         try:
             # Validate and cache credentials
             subprocess.run(
-                ["sudo", "-v"],
+                ["sudo", "-v"] if interactive else ["sudo", "-n", "-v"],
                 check=True,
                 capture_output=True,
                 timeout=30,

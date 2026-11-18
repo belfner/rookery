@@ -159,6 +159,7 @@ Maintain:
 uvx rookery update              # Update everything installed
 uvx rookery update nvim --force # Force reinstall
 uvx rookery uninstall nvim
+uvx rookery doctor              # Find problems and offer to fix them (see Repair below)
 ```
 
 Integrate:
@@ -183,6 +184,22 @@ A pin holds a program at its pinned version: `rookery update` skips pinned progr
 
 For programs rookery unpacks itself, an install or update builds the new version beside the current one and swaps it in once every step has succeeded, so a failed install leaves the previous version in place and working.
 
+### Repair
+
+```bash
+uvx rookery doctor                # List problems, then offer the fixes
+uvx rookery doctor just           # Check and repair only these programs
+uvx rookery doctor --fix          # Apply every automatic fix without asking
+uvx rookery doctor --deep         # Also re-read every installed file instead of trusting unchanged file metadata
+uvx rookery doctor --fix --json   # One JSON document on stdout for scripts; progress goes to stderr
+```
+
+`doctor` checks the environment (the same checks as `info`), the links and desktop entries of every installed program, its state file, installs interrupted partway through, links left behind by removed programs, and every installed file against the manifest recorded at install. In a terminal it groups the problems by program, asks once to apply the automatic fixes, then asks about each fix that needs a decision. Without a terminal, and with `--json`, it only reports unless `--fix` is given. It exits 1 while any problem remains.
+
+Automatic fixes recreate missing or stale links and desktop entries, finish recovering an interrupted install, remove dangling links into a removed program, repair a state file whose pin is intact, and reinstall a program whose files are missing or modified. A reinstall uses the exact release recorded at install, so a pinned program stays at its pin, and the previous install tree is first copied to the backup directory (`ROOKERY_BACKUP_DIR`). A state file whose pin cannot be recovered, a version that disagrees with the state file, and programs without a recorded baseline wait for your decision. A path held by a file or link that is not rookery's is reported with the command to resolve it by hand.
+
+Every install records `.rookery-manifest.json` beside the program: each file's SHA-256, permissions, and size, plus its modification time, change time, and inode number. A check reads a file only when that metadata moved, so a scan of an unchanged install takes a fraction of a second; `--deep` hashes every file. Programs installed before rookery recorded manifests show as having no integrity baseline; `doctor` offers to reinstall them for a verified baseline or to record their current files. System packages (netron) are checked with `dpkg --verify` instead.
+
 ## Configuration
 
 | Variable | Description |
@@ -192,6 +209,7 @@ For programs rookery unpacks itself, an install or update builds the new version
 | `ROOKERY_DESKTOP_DIR` | Desktop entry directory. Must be writable by you |
 | `ROOKERY_MAN_DIR` | Man page directory. Must be writable by you |
 | `ROOKERY_TEMP_DIR` | Parent of the private per-install download directories (default: the system temp directory, usually `/tmp`) |
+| `ROOKERY_BACKUP_DIR` | Where `doctor` keeps the install trees and state files it replaces (default: `$XDG_STATE_HOME/rookery/doctor-backups`, which is `~/.local/state/rookery/doctor-backups` when `XDG_STATE_HOME` is unset) |
 | `ROOKERY_MAX_PARALLEL` | Concurrency limit for batch installs and updates (default: 10) |
 | `ROOKERY_ARCH` | Architecture to install builds for: `x86_64` or `aarch64`, also accepting `amd64` and `arm64` (default: detected from the host) |
 | `GITHUB_TOKEN` / `GH_TOKEN` | GitHub API token, lifting the anonymous 60 requests/hour limit |
@@ -263,6 +281,10 @@ uvx rookery@latest --version   # prints the version that ran
 uv tool upgrade rookery        # if you installed it persistently
 uv cache clean rookery         # last resort
 ```
+
+### `list` shows a program as Partial
+
+A link, man page link, or desktop entry of that program is missing. Run `uvx rookery doctor NAME` to see which one and recreate it.
 
 ### GitHub rate limiting
 

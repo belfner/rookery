@@ -48,6 +48,16 @@ class Config:
         if cache_home is not None and len(cache_home) > 0 and Path(cache_home).is_absolute():
             cache_root = Path(cache_home)
         self.lock_dir = self._get_path_from_env("ROOKERY_LOCK_DIR", (cache_root / "rookery" / "locks").expanduser())
+
+        # Trees and state files `doctor` replaces are kept here, outside the install root.
+        # XDG_STATE_HOME is honoured when set to an absolute path, as above.
+        state_home = os.environ.get("XDG_STATE_HOME")
+        state_root = Path("~/.local/state")
+        if state_home is not None and len(state_home) > 0 and Path(state_home).is_absolute():
+            state_root = Path(state_home)
+        self.backup_dir = self._get_path_from_env(
+            "ROOKERY_BACKUP_DIR", (state_root / "rookery" / "doctor-backups").expanduser()
+        )
         self.arch = self._get_arch()
 
     def _get_arch(self) -> str:
