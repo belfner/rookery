@@ -7,10 +7,10 @@ import json
 import sys
 from typing import Any
 
-import click
 import typer
 from rich.console import Console
 from rich.markup import escape
+from rich.prompt import Prompt
 
 from rookery.cli_helpers import RUN
 from rookery.doctor import (
@@ -250,11 +250,12 @@ def _ask(console: Console, result: Scan) -> set[str]:
     by_id = {action.id: action for action in actions}
     baselines = _baseline_group(result)
     if len(baselines) > 0:
-        answer = typer.prompt(
+        answer = Prompt.ask(
             f"{len(baselines)} programs have no integrity baseline: reinstall them for verified baselines (r), "
             "record their current files as baselines (a), or skip (s)?",
+            console=console,
+            choices=["r", "a", "s"],
             default="s",
-            type=click.Choice(["r", "a", "s"]),
             show_choices=False,
         )
         wanted = {"r": ActionKind.REINSTALL, "a": ActionKind.ADOPT_BASELINE}.get(answer)
@@ -273,10 +274,11 @@ def _ask(console: Console, result: Scan) -> set[str]:
             continue
         keys = {_CHOICE_KEYS.get(action.kind, str(index)): action for index, action in enumerate(choices, 1)}
         options = ", ".join(f"{action.summary} ({key})" for key, action in keys.items())
-        answer = typer.prompt(
-            f"{finding.detail}: {options}, or skip (s)?",
+        answer = Prompt.ask(
+            escape(f"{finding.detail}: {options}, or skip (s)?"),
+            console=console,
+            choices=[*keys, "s"],
             default="s",
-            type=click.Choice([*keys, "s"]),
             show_choices=False,
         )
         if answer in keys:
