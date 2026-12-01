@@ -1,4 +1,4 @@
-.PHONY: clean build publish publish-test install dev test lint format format-check typecheck check relock-scripts verify-oldest-versions test-docker test-docker-x86_64 test-docker-aarch64
+.PHONY: clean build smoke-package publish publish-test install dev test lint format format-check typecheck check relock-scripts verify-oldest-versions test-docker test-docker-x86_64 test-docker-aarch64
 
 clean:
 	rm -rf dist/ build/ *.egg-info src/*.egg-info
@@ -8,10 +8,14 @@ clean:
 build: clean
 	uv build
 
-publish: clean build
+# Install the built wheel with the newest releases of its declared dependencies and run it
+smoke-package: clean build
+	uvx --isolated --refresh --from dist/*.whl python -I tests/smoke_package.py
+
+publish: smoke-package
 	@set -a && . ./.env && set +a && uv publish
 
-publish-test: clean build
+publish-test: smoke-package
 	@set -a && . ./.env && set +a && \
 		UV_PUBLISH_TOKEN="$$UV_PUBLISH_TOKEN_TESTPYPI" uv publish \
 		--publish-url https://test.pypi.org/legacy/
